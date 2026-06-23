@@ -1,0 +1,68 @@
+# =============================================================================
+# 論文・トピックス自動レジュメ配信 設定ファイル
+# =============================================================================
+# 「周期」「キーワード」「本数」をここで指定します。
+#   - 周期(スケジュール) : 実際の実行間隔は .github/workflows/digest.yml の cron で制御します。
+#                          ここの schedule.cron は「ドキュメント用のメモ」です。
+#   - キーワード         : queries[].keywords
+#   - 本数               : queries[].limit （そのクエリで配信する最大本数）
+# -----------------------------------------------------------------------------
+
+# 実行スケジュールのメモ（実体は GitHub Actions の cron。UTC表記）
+schedule:
+  # 例: 毎週月曜 09:00 JST = 00:00 UTC
+  cron: "0 0 * * 1"
+  # 「直近何日ぶんの新着を対象にするか」。スケジュール周期に合わせると重複が減ります。
+  since_days: 7
+
+# 翻訳・要約に使う Claude の設定
+claude:
+  model: "claude-opus-4-8"
+  max_tokens: 3000
+  # APIキーは環境変数から読み込みます（リポジトリには絶対に書かない）
+  api_key_env: "ANTHROPIC_API_KEY"
+  # 出力レジュメの言語（日本語固定。原文が外国語でも日本語で生成されます）
+  target_language: "日本語"
+
+# 配信設定（Teams Incoming Webhook）
+delivery:
+  teams:
+    # Webhook URL は環境変数（GitHub Actions Secrets）から読み込みます
+    webhook_url_env: "TEAMS_WEBHOOK_URL"
+    # "workflows": 新しい Teams Workflows(Power Automate) 用 Adaptive Card 形式（推奨）
+    # "connector": 旧 Office365 コネクタ用 MessageCard 形式（2025年以降は非推奨）
+    format: "workflows"
+
+# 重複配信を防ぐための状態ファイル（配信済み論文IDを記録）
+state:
+  path: "state/seen.json"
+  # 何日前より古い記録を掃除するか
+  retention_days: 120
+
+# 検索クエリ（複数定義可。各クエリ単位で本数・ソース・キーワードを指定）
+queries:
+  - name: "がん免疫療法"
+    # キーワード（複数指定可）
+    keywords:
+      - "cancer immunotherapy"
+      - "immune checkpoint inhibitor"
+    # キーワードの結合方法: all=AND（すべて含む / 高精度）, any=OR（いずれか / 広め）
+    match: "all"
+    # 使う検索ソース: pubmed / arxiv / semantic_scholar / crossref
+    sources:
+      - pubmed
+      - semantic_scholar
+    # 配信する最大本数（＝「本数」）
+    limit: 5
+    # 対象とする新着の範囲（未指定なら schedule.since_days を使用）
+    since_days: 7
+
+  - name: "大規模言語モデル"
+    keywords:
+      - "large language model"
+    match: "all"
+    sources:
+      - arxiv
+      - semantic_scholar
+    limit: 5
+    since_days: 7

@@ -1,0 +1,65 @@
+name: 論文レジュメ配信
+
+# === 周期（スケジュール）===
+# cron は UTC。例は毎週月曜 00:00 UTC（= 月曜 09:00 JST）。
+# 周期を変えたいときはこの cron を編集してください。
+on:
+  schedule:
+    - cron: "0 0 * * 1"
+  # 手動実行も可能（テスト用に dry-run を選べる）
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Teamsへ送らず動作確認のみ"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # 配信済みステート(state/seen.json)をコミットするため
+
+concurrency:
+  group: ronbun-digest
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: チェックアウト
+        uses: actions/checkout@v4
+
+      - name: Python セットアップ
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: 依存インストール
+        run: pip install -r requirements.txt
+
+      - name: レジュメ生成・配信
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TEAMS_WEBHOOK_URL: ${{ secrets.TEAMS_WEBHOOK_URL }}
+          # 任意（レート制限緩和用。無くても動作）
+          NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
+          SEMANTIC_SCHOLAR_API_KEY: ${{ secrets.SEMANTIC_SCHOLAR_API_KEY }}
+        run: |
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            python -m src.main --dry-run --verbose
+          else
+            python -m src.main --verbose
+          fi
+
+      - name: 配信済みステートを保存
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        run: |
+          if [ -n "$(git status --porcelain state/)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add state/
+            git commit -m "chore: update delivered papers state [skip ci]"
+            git push
+          else
+            echo "ステート更新なし"
+          fi
